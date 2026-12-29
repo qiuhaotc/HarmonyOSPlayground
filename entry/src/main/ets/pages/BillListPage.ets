@@ -3,7 +3,7 @@ import { BillDatabase } from '../database/BillDatabase';
 import { BillStatisticsUtil } from '../utils/BillStatisticsUtil';
 import { DateUtil } from '../utils/DateUtil';
 import router from '@ohos.router';
-import fs from '@ohos.file.fs';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import picker from '@ohos.file.picker';
 import { BusinessError } from '@ohos.base';
 import util from '@ohos.util';
@@ -412,12 +412,18 @@ struct BillListPage {
 
             const uris = await documentPicker.save(documentSaveOptions);
             if (uris && uris.length > 0) {
-                const file = fs.openSync(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
                 // 使用UTF-8编码写入,避免中文乱码
-                const encoder = new util.TextEncoder();
-                const uint8Array = encoder.encodeInto(jsonData);
-                fs.writeSync(file.fd, uint8Array.buffer);
-                fs.closeSync(file);
+                const encoder: util.TextEncoder = new util.TextEncoder();
+                const data: Uint8Array = encoder.encodeInto(jsonData);
+                const file: fs.File = await fs.open(uris[0], fs.OpenMode.WRITE_ONLY | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+                try {
+                    const written: number = await fs.write(file.fd, data.buffer);
+                    if (written !== data.byteLength) {
+                        throw new Error('账单文件写入不完整');
+                    }
+                } finally {
+                    await fs.close(file);
+                }
 
                 this.getUIContext().showAlertDialog({
                     message: `成功导出 ${allBills.length} 条账单记录\n(包含主键ID)`,
